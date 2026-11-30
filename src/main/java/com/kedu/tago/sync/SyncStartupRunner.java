@@ -50,6 +50,9 @@ public class SyncStartupRunner implements ApplicationRunner {
                 log.info("[SyncStartup] 기존 마스터 데이터가 존재하여 역 캐시 워밍업만 수행했습니다.");
             }
 
+            // 기동 시 현재 시각(KST) 이전 과거 운행 일정 일괄 정리
+            scheduleSyncService.purgePastSchedules();
+
             syncSchedulesOnStartupAsync();
         } catch (Exception e) {
             log.error("[SyncStartup] 마스터 데이터 초기화 중 예외 발생 (테이블 생성 여부 또는 DB 연결 확인 필요): {}", e.getMessage());

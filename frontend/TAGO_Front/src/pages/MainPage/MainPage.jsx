@@ -291,7 +291,7 @@ export default function MainPage() {
     setPassengers((prev) => {
       const nextVal = prev.adult + delta;
       if (nextVal > 9) {
-        notify.warning('승차권은 1회 최대 9명까지 예매하실 수 있습니다.');
+        notify.warning('승차권은 1회 최대 6명까지 예매하실 수 있습니다.');
         return prev;
       }
       if (nextVal < 1) {
@@ -716,7 +716,7 @@ export default function MainPage() {
                 <div className="mp-pax__panel" id="mp-pax-panel" role="dialog" aria-label="인원 선택">
                   <div className="mp-pax__head">
                     <h4>인원 선택</h4>
-                    <span className="mp-pax__hint">1회 최대 9명</span>
+                    <span className="mp-pax__hint">1회 최대 6명</span>
                   </div>
 
                   <div className="mp-pax__row">
@@ -738,7 +738,7 @@ export default function MainPage() {
                       <button
                         type="button"
                         className="mp-stepper__btn"
-                        disabled={passengers.adult >= 9}
+                        disabled={passengers.adult >= 6}
                         onClick={() => handlePassengerChange(1)}
                         aria-label="어른 인원 늘리기"
                       >
@@ -892,9 +892,6 @@ export default function MainPage() {
                         <div className="mp-train__price">
                           <span className="mp-train__price-label">일반실 운임</span>
                           <strong className="mp-train__price-num num">{train.price}원</strong>
-                          {train.firstPrice && (
-                            <span className="mp-train__price-first num">특실 {train.firstPrice}원</span>
-                          )}
                           {isNotOpen ? (
                             <span className="mp-train__open">
                               <CalendarIcon />

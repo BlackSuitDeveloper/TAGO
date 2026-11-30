@@ -47,13 +47,36 @@ public class ScheduleSyncService {
     @Value("${tago.sync.sliding-window-days:3}")
     private int slidingWindowDays;
 
-    /** 매일 새벽 3시 슬라이딩 윈도우 기준 일정 동기화 */
+    /** 매일 새벽 3시 슬라이딩 윈도우 기준 일정 동기화 + 과거 일정 정리 */
     @Scheduled(cron = "${tago.sync.cron:0 0 3 * * *}")
     public void scheduledDailySlidingWindowSync() {
+        purgePastSchedules();
         String targetDate = LocalDate.now().plusDays(slidingWindowDays).format(DATE_FMT);
         log.info("[ScheduleSync] 일간 슬라이딩 윈도우 배치 시작 - 대상 일자: {} (+{}일)", targetDate, slidingWindowDays);
         SyncResultDTO result = syncSchedulesByDate(targetDate);
         log.info("[ScheduleSync] 일간 슬라이딩 윈도우 배치 완료 - {}", result.getMessage());
+    }
+
+    /** 매시간 정각 현재 시각(KST) 이전 과거 운행 일정 자동 삭제 */
+    @Scheduled(cron = "${tago.sync.purge-cron:0 0 * * * *}")
+    public void scheduledHourlyPastSchedulePurge() {
+        purgePastSchedules();
+    }
+
+    /** 금일 현재 시각(KST) 기준 이전 운행 일정 및 종속 데이터(결제·예매·좌석·찜) 일괄 삭제 */
+    @Transactional
+    public int purgePastSchedules() {
+        int deletedPayments = scheduleSyncMapper.deletePastSchedulePayments();
+        int deletedReservations = scheduleSyncMapper.deletePastScheduleReservations();
+        int deletedSeats = scheduleSyncMapper.deletePastScheduleSeats();
+        int deletedWishlists = scheduleSyncMapper.deletePastScheduleWishlists();
+        int deletedSchedules = scheduleSyncMapper.deletePastSchedules();
+
+        if (deletedSchedules > 0 || deletedReservations > 0 || deletedSeats > 0) {
+            log.info("[SchedulePurge] 현재 시각(KST) 이전 과거 스케줄 정리 완료 - schedule={}건, reservation={}건, payment={}건, seat={}건, wishlist={}건",
+                    deletedSchedules, deletedReservations, deletedPayments, deletedSeats, deletedWishlists);
+        }
+        return deletedSchedules;
     }
 
     /** 기간 내 일자별 운행 일정 동기화 */

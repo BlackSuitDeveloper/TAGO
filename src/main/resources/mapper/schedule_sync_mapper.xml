@@ -54,4 +54,47 @@
         ORDER BY v.ord
     </insert>
 
+    <!-- 현재 시각(KST) 이전 과거 스케줄 및 하위 FK 참조 데이터 일괄 삭제 (ScheduleSyncService.purgePastSchedules) -->
+    <delete id="deletePastSchedulePayments">
+        DELETE FROM payment
+        WHERE reservation_seq IN (
+            SELECT r.reservation_seq
+            FROM reservation r
+            JOIN schedule s ON r.schedule_seq = s.schedule_seq
+            WHERE s.depplandtime &lt; (NOW() AT TIME ZONE 'Asia/Seoul')
+        )
+    </delete>
+
+    <delete id="deletePastScheduleReservations">
+        DELETE FROM reservation
+        WHERE schedule_seq IN (
+            SELECT schedule_seq
+            FROM schedule
+            WHERE depplandtime &lt; (NOW() AT TIME ZONE 'Asia/Seoul')
+        )
+    </delete>
+
+    <delete id="deletePastScheduleSeats">
+        DELETE FROM seat
+        WHERE schedule_seq IN (
+            SELECT schedule_seq
+            FROM schedule
+            WHERE depplandtime &lt; (NOW() AT TIME ZONE 'Asia/Seoul')
+        )
+    </delete>
+
+    <delete id="deletePastScheduleWishlists">
+        DELETE FROM wishlist
+        WHERE schedule_seq IN (
+            SELECT schedule_seq
+            FROM schedule
+            WHERE depplandtime &lt; (NOW() AT TIME ZONE 'Asia/Seoul')
+        )
+    </delete>
+
+    <delete id="deletePastSchedules">
+        DELETE FROM schedule
+        WHERE depplandtime &lt; (NOW() AT TIME ZONE 'Asia/Seoul')
+    </delete>
+
 </mapper>

@@ -12,6 +12,7 @@ import com.kedu.tago.sync.dto.SyncResultDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,6 +78,16 @@ public class SyncController {
         LocalDate end = endDate != null ? endDate : start.plusDays(2); // 기본 3일치
 
         return ResWrapper.list(scheduleSyncService.syncSchedulesByDateRange(start, end));
+    }
+
+    /** 현재 시각(KST) 이전 과거 운행 일정 일괄 삭제 (DELETE /api/v1/admin/sync/schedules/past) */
+    @DeleteMapping("/schedules/past")
+    public ResWrapper<Map<String, Object>> purgePastSchedules() {
+        int deletedCount = scheduleSyncService.purgePastSchedules();
+        return ResWrapper.ok(
+                Map.of("deletedScheduleCount", deletedCount),
+                "현재 시각(KST) 이전 운행 일정 " + deletedCount + "건을 삭제했습니다."
+        );
     }
 
     /** 동기화 설정 상태 조회 (GET /api/v1/admin/sync/status) */
