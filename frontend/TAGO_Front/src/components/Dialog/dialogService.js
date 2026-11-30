@@ -25,8 +25,13 @@ export const subscribe = (listener) => {
 export const getSnapshot = () => state;
 
 function open(kind, message, options = {}) {
+  const msg = String(message ?? '');
+  // 동일한 알림 모달이 이미 떠 있으면 중복 적재 방지
+  if (kind === 'alert' && state.dialogs.some((d) => d.kind === 'alert' && d.message === msg)) {
+    return Promise.resolve(undefined);
+  }
   return new Promise((resolve) => {
-    const item = { id: ++uid, kind, message: String(message ?? ''), ...options, resolve };
+    const item = { id: ++uid, kind, message: msg, ...options, resolve };
     state = { ...state, dialogs: [...state.dialogs, item] };
     emit();
   });

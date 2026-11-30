@@ -261,6 +261,7 @@ export default function SchedulePage() {
   const [queueModal, setQueueModal] = useState(null); // { train, queueToken, queueRank }
   const [selectedOutboundTrain, setSelectedOutboundTrain] = useState(null); // 왕복 1단계(가는 편) 선택 정보
   const queuePollTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const clearQueuePolling = useCallback(() => {
     if (queuePollTimerRef.current) {
@@ -270,7 +271,11 @@ export default function SchedulePage() {
   }, []);
 
   useEffect(() => {
-    return () => clearQueuePolling();
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearQueuePolling();
+    };
   }, [clearQueuePolling]);
 
   const handleResetOutbound = useCallback(() => {
@@ -394,6 +399,7 @@ export default function SchedulePage() {
     clearQueuePolling();
     try {
       const data = await enterQueue(train.id);
+      if (!isMountedRef.current) return;
       const token = data.queueToken;
       if (data.isAvailable) {
         goToReservation(train, data.queueToken);
@@ -402,11 +408,20 @@ export default function SchedulePage() {
 
       setQueueModal({ train, queueToken: token, queueRank: data.queueRank ?? 1 });
 
-      queuePollTimerRef.current = setInterval(async () => {
+      const timerId = setInterval(async () => {
+        if (!isMountedRef.current) {
+          clearInterval(timerId);
+          return;
+        }
         try {
           const pollRes = await client.get(`/queue/${token}`);
+          if (!isMountedRef.current) {
+            clearInterval(timerId);
+            return;
+          }
           const pollData = pollRes.data || {};
           if (pollData.isAvailable) {
+            clearInterval(timerId);
             clearQueuePolling();
             setQueueModal(null);
             goToReservation(train, pollData.queueToken || token);
@@ -416,13 +431,17 @@ export default function SchedulePage() {
         } catch (pollErr) {
           console.error('대기열 순번 조회 실패:', pollErr);
           const status = pollErr.response?.status;
-          if (status === 400 || status === 403 || status === 503) {
+          if (!isMountedRef.current || status === 400 || status === 401 || status === 403 || status === 404 || status === 503) {
+            clearInterval(timerId);
             clearQueuePolling();
-            setQueueModal(null);
-            dialog.alert(errorText(pollErr, '대기열 연결이 만료되었습니다. 다시 시도해 주세요.'), { title: '대기열 안내', tone: 'warning' });
+            if (isMountedRef.current) {
+              setQueueModal(null);
+              dialog.alert(errorText(pollErr, '대기열 연결이 만료되었습니다. 다시 시도해 주세요.'), { title: '대기열 안내', tone: 'warning' });
+            }
           }
         }
       }, 3000);
+      queuePollTimerRef.current = timerId;
     } catch (err) {
       if (err.response?.status === 401) {
         dialog.alert('로그인 후 승차권 예매가 가능합니다.', { title: '로그인 필요' }).then(() => navigate('/login'));

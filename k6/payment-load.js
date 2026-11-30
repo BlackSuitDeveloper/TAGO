@@ -39,9 +39,9 @@ export const options = {
 
 function createJwt(memberId) {
   const header = encoding.b64encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), 'rawurl');
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(Date.now() / 1000) - 60; // PC-AWS 시계 오차(수 초)로 인한 iat 미래 거부 방지
   const payload = encoding.b64encode(
-    JSON.stringify({ sub: memberId, role: 'USER', iat: now, exp: now + 3600 }),
+    JSON.stringify({ sub: memberId, role: 'USER', iat: now, exp: now + 3660 }),
     'rawurl'
   );
   const signingInput = `${header}.${payload}`;

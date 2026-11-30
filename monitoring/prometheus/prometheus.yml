@@ -16,12 +16,12 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # 호스트 PC에서 실행 중인 TAGO Spring Boot 애플리케이션
+  # AWS EC2-web Spring Boot Actuator (SSH 터널 18081 -> AWS 8081 / 로컬 백엔드는 host.docker.internal:80)
   - job_name: "tago-backend"
     metrics_path: "/actuator/prometheus"
     scrape_interval: 10s
     static_configs:
-      - targets: ["host.docker.internal:80"]
+      - targets: ["host.docker.internal:18081"]
         labels:
           application: "TAGO"
 

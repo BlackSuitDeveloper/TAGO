@@ -363,52 +363,105 @@ export default function MainPage() {
     return `${dateStr} (${days[d.getDay()]})`;
   };
 
+  const [queueModal, setQueueModal] = useState(null); // { train, scheduleSeq, queueToken, queueRank }
+  const queuePollTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  const clearQueuePolling = () => {
+    if (queuePollTimerRef.current) {
+      clearInterval(queuePollTimerRef.current);
+      queuePollTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearQueuePolling();
+    };
+  }, []);
+
+  const navigateToReservation = (train, scheduleSeq, token) => {
+    const formattedDate = formatDepartureDate(train.depDateRaw || departureDate);
+    saveQueueToken(scheduleSeq, token);
+    navigate('/reservation', {
+      state: {
+        scheduleSeq,
+        queueToken: token,
+        trainName: train.name,
+        trainType: 'KTX',
+        depTime: train.depTime,
+        arrTime: train.arrTime,
+        duration: train.duration,
+        depStation: train.depStationName || departureStation,
+        arrStation: train.arrStationName || arrivalStation,
+        depDate: formattedDate,
+        returnDate: tripType === '왕복' ? formatDepartureDate(returnDate) : null,
+        tripType,
+        passenger: passengerSummaryText,
+        passengerDetail: passengers,
+        seatType: '일반실',
+        price: train.price,
+      }
+    });
+  };
+
   const handleGoToScheduleBooking = async (train) => {
     const scheduleSeq = train.scheduleSeq || train.id || 1;
-    const formattedDate = formatDepartureDate(train.depDateRaw || departureDate);
+    clearQueuePolling();
     try {
       const data = await enterQueue(scheduleSeq);
+      if (!isMountedRef.current) return;
       const token = data.queueToken || '';
-      if (!data.isAvailable) {
-        // 대기 인원이 많으면 시간표 화면에서 대기열 모달을 통해 진입
-        navigate('/schedule', {
-          state: {
-            depStation: train.depStationName || departureStation,
-            arrStation: train.arrStationName || arrivalStation,
-            depDate: train.depDateRaw || departureDate,
-            tripType,
-            passengerDetail: passengers,
-          }
-        });
+      if (data.isAvailable) {
+        navigateToReservation(train, scheduleSeq, token);
         return;
       }
-      saveQueueToken(scheduleSeq, token);
-      navigate('/reservation', {
-        state: {
-          scheduleSeq,
-          queueToken: token,
-          trainName: train.name,
-          trainType: 'KTX',
-          depTime: train.depTime,
-          arrTime: train.arrTime,
-          duration: train.duration,
-          depStation: train.depStationName || departureStation,
-          arrStation: train.arrStationName || arrivalStation,
-          depDate: formattedDate,
-          returnDate: tripType === '왕복' ? formatDepartureDate(returnDate) : null,
-          tripType,
-          passenger: passengerSummaryText,
-          passengerDetail: passengers,
-          seatType: '일반실',
-          price: train.price,
+
+      // 대기 인원이 많으면 메인페이지에서 바로 대기열 모달을 띄우고 순번 폴링
+      setQueueModal({ train, scheduleSeq, queueToken: token, queueRank: data.queueRank ?? 1 });
+      const timerId = setInterval(async () => {
+        if (!isMountedRef.current) {
+          clearInterval(timerId);
+          return;
         }
-      });
+        try {
+          const pollRes = await client.get(`/queue/${token}`);
+          if (!isMountedRef.current) {
+            clearInterval(timerId);
+            return;
+          }
+          const pollData = pollRes.data;
+          if (pollData?.isAvailable) {
+            clearInterval(timerId);
+            clearQueuePolling();
+            setQueueModal(null);
+            navigateToReservation(train, scheduleSeq, token);
+          } else if (pollData?.queueRank != null) {
+            setQueueModal((prev) => (prev ? { ...prev, queueRank: pollData.queueRank } : null));
+          }
+        } catch (pollErr) {
+          console.error('메인 대기열 순번 조회 실패:', pollErr);
+          const status = pollErr.response?.status;
+          if (!isMountedRef.current || status === 400 || status === 401 || status === 403 || status === 404 || status === 503) {
+            clearInterval(timerId);
+            clearQueuePolling();
+            if (isMountedRef.current) {
+              setQueueModal(null);
+              notify.error('대기열 세션이 만료되었습니다. 다시 시도해 주세요.');
+            }
+          }
+        }
+      }, 1000);
+      queuePollTimerRef.current = timerId;
     } catch (err) {
       if (err.response?.status === 401) {
         navigate('/login');
         return;
       }
       console.error('메인 예매 대기열 진입 실패:', err);
+      notify.error(err.response?.data?.message || '대기열 진입에 실패했습니다. 잠시 후 다시 시도해 주세요.');
     }
   };
 
@@ -913,6 +966,83 @@ export default function MainPage() {
 
       <QuickMenu />
       <Footer />
+
+      {queueModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '14px',
+              padding: '28px 24px',
+              width: '100%',
+              maxWidth: '400px',
+              textAlign: 'center',
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)',
+            }}
+          >
+            <div style={{ fontSize: '13px', fontWeight: 700, color: '#0054a6', marginBottom: '6px' }}>
+              TAGO 접속 대기열 안내
+            </div>
+            <h3 style={{ margin: '0 0 12px', fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
+              {queueModal.train?.name} 예매 대기 중
+            </h3>
+            <p style={{ margin: '0 0 18px', fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
+              동시 접속자가 많아 순서대로 입장하고 있습니다.
+              <br />
+              잠시만 기다려 주시면 자동으로 좌석 선택 화면으로 이동합니다.
+            </p>
+            <div
+              style={{
+                backgroundColor: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                borderRadius: '10px',
+                padding: '14px',
+                marginBottom: '18px',
+              }}
+            >
+              <div style={{ fontSize: '12px', color: '#1e40af', fontWeight: 600 }}>현재 나의 대기 순번</div>
+              <div style={{ fontSize: '28px', fontWeight: 900, color: '#0054a6', marginTop: '4px' }}>
+                {queueModal.queueRank}번
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const seq = queueModal.scheduleSeq;
+                clearQueuePolling();
+                setQueueModal(null);
+                if (seq) {
+                  client.post('/reservation/leave', null, { params: { scheduleSeq: seq } }).catch(() => {});
+                }
+              }}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#475569',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              대기 취소
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

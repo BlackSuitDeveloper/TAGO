@@ -41,9 +41,9 @@ export const options = {
 
 function createJwt(memberId) {
   const header = encoding.b64encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), 'rawurl');
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(Date.now() / 1000) - 60; // PC-AWS 시계 오차(수 초)로 인한 iat 미래 거부 방지
   const payload = encoding.b64encode(
-    JSON.stringify({ sub: memberId, role: 'USER', iat: now, exp: now + 3600 }),
+    JSON.stringify({ sub: memberId, role: 'USER', iat: now, exp: now + 3660 }),
     'rawurl'
   );
   const signingInput = `${header}.${payload}`;
@@ -123,8 +123,8 @@ export default function (data) {
     'status is 201 (winner) or 409 (blocked)': (r) => r.status === 201 || r.status === 409,
   });
 
-  // 3. 테스트 종료 후 선점 및 대기열 슬롯 반납
-  sleep(1);
+  // 3. 다른 배치 인원 경합이 끝날 때까지 6초간 좌석을 유지한 뒤 반납 (1차 승자 조기 반납으로 인한 2차 재선점 방지)
+  sleep(6);
   http.post(
     `${BASE_URL}/api/v1/reservation/leave?scheduleSeq=${data.scheduleSeq}`,
     null,
