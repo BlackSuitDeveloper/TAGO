@@ -32,7 +32,7 @@
 
 ### 시스템 구성도
 
-<img width="1190" height="662" alt="image" src="https://github.com/user-attachments/assets/0fc560d9-b6ca-4a66-bf28-172fd4210ff1" />
+<img width="1190" height="662" alt="image" src=""C:\Users\keduit\Downloads\시스템 아키텍처.png"" />
 
 
 ### 인프라 구성
