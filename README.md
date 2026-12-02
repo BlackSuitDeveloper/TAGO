@@ -1,4 +1,4 @@
-
+<img width="3840" height="2160" alt="시스템 아키텍처" src="https://github.com/user-attachments/assets/e3fcf518-e241-40e1-8688-62c837a89264" />
 # 🚄 TAGO — 실시간 열차 예매 서비스
 
 ## 📖 1. 프로젝트 개요
@@ -32,7 +32,7 @@
 
 ### 시스템 구성도
 
-<img width="1190" height="662" alt="image" src=""C:\Users\keduit\Downloads\시스템 아키텍처.png"" />
+<img width="1190" height="662" alt="image" src="C:\Users\keduit\Downloads\시스템 아키텍처.png" />
 
 
 ### 인프라 구성
