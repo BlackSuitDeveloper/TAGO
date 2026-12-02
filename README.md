@@ -31,7 +31,7 @@
 
 ### 시스템 구성도
 
-<img width="1190" height="662" alt="image" src="C:\Users\keduit\Downloads\시스템 아키텍처.png" />
+<img width="1190" height="662" alt="image" src="file:///C:/Users/keduit/Downloads/%EC%9D%B8%ED%94%84%EB%9D%BC%20%EC%95%84%ED%82%A4%ED%85%8D%EC%B2%98.png" />
 
 ### 인프라 구성
 
