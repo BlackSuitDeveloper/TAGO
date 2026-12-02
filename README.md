@@ -1,3 +1,6 @@
+<img width="3840" height="2160" alt="시스템_아키텍처" src="https://github.com/user-attachments/assets/cd8fd4c6-5daf-4275-975c-ffd44739b2ac" />
+<img width="3840" height="2160" alt="인프라_아키텍처" src="https://github.com/user-attachments/assets/dcd51bd2-d764-436d-b6e1-1f66d4259a4d" />
+
 # 🚄 TAGO — 실시간 열차 예매 서비스
 
 ## 📖 1. 프로젝트 개요
@@ -31,7 +34,7 @@
 
 ### 시스템 구성도
 
-<img width="1190" height="662" alt="image" src="C:\Users\keduit\Downloads\시스템_아키텍처.png" />
+<img width="1190" height="662" alt="image" src="https://github.com/user-attachments/assets/cd8fd4c6-5daf-4275-975c-ffd44739b2ac" />
 
 ### 인프라 구성
 
@@ -44,7 +47,7 @@
 | Cache / Queue | Redis (Docker) |
 | External API | 공공데이터포털 TAGO API |
 
-<img width="1190" height="662" alt="image" src="C:\Users\keduit\Downloads\인프라_아키텍처.png" />
+<img width="1190" height="662" alt="image" src="https://github.com/user-attachments/assets/dcd51bd2-d764-436d-b6e1-1f66d4259a4d" />
 
 ---
 
