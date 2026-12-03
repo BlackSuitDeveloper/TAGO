@@ -12,6 +12,8 @@ build/
 !**/.env.example
 *.pem
 *.key
+# Let's Encrypt 인증서·개인키 (EC2-web 에서만 생성)
+infra/web/certbot/
 
 ### STS ###
 .apt_generated

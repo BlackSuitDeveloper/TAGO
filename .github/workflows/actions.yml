@@ -1,0 +1,78 @@
+name: TAGO CI/CD (Gradle + Docker Compose on EC2-web)
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch: # Actions 탭에서 수동 배포
+
+# 배포가 겹치지 않게 한 번에 하나만 (나중 push 가 오면 앞 배포는 끝까지 진행)
+concurrency:
+  group: deploy-ec2-web
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      # 컴파일 확인용 빌드 (실제 배포 이미지는 서버에서 Dockerfile 로 다시 빌드한다)
+      # 테스트는 PostgreSQL·Redis 가 필요한 통합 테스트가 섞여 있어 CI 에서는 건너뛴다
+      - name: Build (compile check)
+        run: |
+          chmod +x gradlew
+          ./gradlew bootJar -x test --no-daemon
+
+      # sg-web 의 22번은 "내 IP" 만 열려 있어 GitHub 러너가 접속할 수 없다.
+      # 배포하는 동안만 러너 IP 를 열고, 끝나면(실패해도) 닫는다.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Open SSH for this runner
+        id: runner-ip
+        run: |
+          IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          # 이전 실행이 중간에 끊겨 규칙이 남아 있으면 "이미 있음" 오류가 난다 → 그 경우만 통과
+          if ! OUT=$(aws ec2 authorize-security-group-ingress \
+                --group-id "${{ secrets.AWS_SG_WEB_ID }}" \
+                --protocol tcp --port 22 --cidr "$IP/32" 2>&1); then
+            echo "$OUT"
+            echo "$OUT" | grep -q "InvalidPermission.Duplicate" || exit 1
+          fi
+          echo "ip=$IP" >> "$GITHUB_OUTPUT"   # 열기에 성공한 뒤에만 기록 (닫기 단계가 이 값을 쓴다)
+
+      # 서버에서 최신 코드를 받아 app(Spring Boot) + nginx(React) 이미지를 다시 빌드하고 띄운다.
+      # .env 와 certbot/ 은 git 에 없으므로 서버에 있는 그대로 유지된다.
+      # --wait: app 헬스체크가 통과할 때까지 기다리고, 실패하면 이 단계가 실패로 끝난다.
+      - name: Deploy to EC2-web
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.AWS_HOST }}
+          username: ${{ secrets.AWS_USERNAME }}
+          key: ${{ secrets.AWS_SSH_KEY }}
+          command_timeout: 20m
+          script: |
+            set -e
+            cd "${{ secrets.AWS_REPO_DIR }}"
+            git pull --ff-only
+            cd infra/web
+            sudo docker compose up -d --build --wait --wait-timeout 180
+            sudo docker image prune -f
+
+      - name: Close SSH for this runner
+        if: always() && steps.runner-ip.outputs.ip != ''
+        run: |
+          aws ec2 revoke-security-group-ingress \
+            --group-id "${{ secrets.AWS_SG_WEB_ID }}" \
+            --protocol tcp --port 22 --cidr "${{ steps.runner-ip.outputs.ip }}/32"

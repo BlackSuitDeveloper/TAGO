@@ -45,6 +45,15 @@ function formatTimeHHMM(timestamp) {
   return `${hh}:${mm}`;
 }
 
+function formatShortDateLabel(ymd) {
+  if (!ymd) return '';
+  const match = ymd.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return ymd;
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  const d = new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
+  return `${match[2]}.${match[3]} (${days[d.getDay()]})`;
+}
+
 function calcDurationText(depTimestamp, arrTimestamp) {
   if (!depTimestamp || !arrTimestamp) return '-';
   const dep = new Date(depTimestamp).getTime();
@@ -730,7 +739,9 @@ export default function SchedulePage() {
                     <span className="badge-ktx-gen1">KTX</span>
                     <div className="train-id-box">
                       <strong className="train-title">{item.name}</strong>
-                      <span className="train-sub-desc">1~18호차 일반실</span>
+                      <span className="train-sub-desc">
+                        {item.depDateRaw ? `${formatShortDateLabel(item.depDateRaw)} · ` : ''}1~18호차 일반실
+                      </span>
                     </div>
                   </div>
 

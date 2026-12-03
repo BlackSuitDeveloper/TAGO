@@ -52,3 +52,37 @@ docker compose --profile monitoring up -d
 ssh -J ubuntu@<EC2-web 공인IP> -L 3000:localhost:3000 -L 9090:localhost:9090 ubuntu@<EC2-ops 프라이빗IP>
 # 브라우저: http://localhost:3000 (Grafana), http://localhost:9090 (Prometheus)
 ```
+
+## 4. 도메인 + HTTPS (`tago.my`, Let's Encrypt)
+
+nginx(EC2-web) 하나에서 HTTPS 를 받고, 안쪽(app, data, ops)은 지금처럼 HTTP 로 둔다.
+설정 파일: `infra/web/nginx.conf` (이미지 안 nginx 설정을 덮어씀), 인증서: `infra/web/certbot/` (git 제외).
+
+```bash
+# 0) 가비아 DNS: A 레코드 @, www → EC2-web Elastic IP. 아래 두 줄이 Elastic IP 를 돌려줘야 다음으로 넘어간다
+nslookup tago.my
+nslookup www.tago.my
+
+# 1) EC2-web: 최신 코드 받고 CORS 오리진을 도메인으로 바꾼다
+cd infra/web
+nano .env   # TAGO_CORS_ALLOWED_ORIGINS=https://tago.my,https://www.tago.my
+
+# 2) 최초 발급 (standalone: 80 포트를 certbot 이 잠깐 씀 → nginx 를 먼저 내린다)
+docker compose stop nginx
+mkdir -p certbot/conf certbot/www
+docker run --rm -p 80:80 -v "$PWD/certbot/conf:/etc/letsencrypt" certbot/certbot certonly \
+  --standalone -d tago.my -d www.tago.my --email <이메일> --agree-tos --no-eff-email
+
+# 3) 기동 (app 은 새 CORS 값, nginx 는 443 으로 뜬다)
+docker compose up -d
+curl -I https://tago.my
+
+# 4) 갱신 확인 (webroot 방식, nginx 를 내리지 않는다)
+docker compose run --rm certbot renew --dry-run --webroot -w /var/www/certbot
+```
+
+인증서는 90일짜리다. EC2-web 의 `crontab -e` 에 매일 갱신 시도를 등록한다(만료 30일 전부터만 실제로 갱신된다).
+
+```bash
+0 3 * * * cd /home/ubuntu/TAGO/infra/web && sudo docker compose run --rm certbot renew --webroot -w /var/www/certbot --quiet && sudo docker compose exec -T nginx nginx -s reload >> $HOME/certbot-renew.log 2>&1
+```

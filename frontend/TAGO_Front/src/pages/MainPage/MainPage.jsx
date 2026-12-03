@@ -199,6 +199,15 @@ function formatTimeHHMM(timestamp) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function formatShortDateLabel(ymd) {
+  if (!ymd) return '';
+  const match = ymd.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return ymd;
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  const d = new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
+  return `${match[2]}.${match[3]} (${days[d.getDay()]})`;
+}
+
 function calcDurationText(depTs, arrTs) {
   if (!depTs || !arrTs) return '-';
   const dep = new Date(depTs).getTime();
@@ -869,6 +878,9 @@ export default function MainPage() {
                           <span className="badge-ktx">{train.type}</span>
                           <LineTag line={train.lineCategory} />
                           <strong className="mp-train__name num">{train.name}</strong>
+                          {train.depDateRaw && (
+                            <span className="mp-train__date num">{formatShortDateLabel(train.depDateRaw)}</span>
+                          )}
                         </div>
                         <RouteLine
                           size="md"
