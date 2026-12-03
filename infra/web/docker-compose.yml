@@ -1,6 +1,6 @@
 # ============================================================================
 # PUBLIC · EC2-web (sg-web)
-# - nginx(:80, :443 HTTPS) + Spring Boot app(:8080 내부, actuator :8081 sg-ops 전용)
+# - nginx(:80) + Spring Boot app(:8080 내부, actuator :8081 sg-ops 전용)
 # - 모니터링 수집기(node-exporter, promtail)는 `--profile monitoring` 시 기동
 # 실행: cd infra/web && docker compose up -d
 # 모니터링 포함: docker compose --profile monitoring up -d
@@ -43,7 +43,7 @@ services:
       start_period: 30s
 
   nginx:
-    image: ${TAGO_FRONTEND_IMAGE:-tago-frontend:latest}
+    image: nginx-ssl:latest
     build:
       context: ../../frontend/TAGO_Front
       dockerfile: Dockerfile
@@ -56,23 +56,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro # HTTPS 운영 설정 (이미지 안 설정을 덮어씀)
-      - ./certbot/conf:/etc/letsencrypt:ro             # Let's Encrypt 인증서
-      - ./certbot/www:/var/www/certbot:ro              # 인증서 갱신 인증 파일
     depends_on:
       app:
         condition: service_healthy
-
-  # Let's Encrypt 인증서 발급·갱신 (상시 실행 X, 필요할 때만 run)
-  # 갱신: docker compose run --rm certbot renew --webroot -w /var/www/certbot
-  certbot:
-    image: certbot/certbot:latest
-    container_name: tago-certbot
-    profiles: ["certbot"]
-    volumes:
-      - ./certbot/conf:/etc/letsencrypt
-      - ./certbot/www:/var/www/certbot
 
   node-exporter:
     image: prom/node-exporter:v1.12.1
