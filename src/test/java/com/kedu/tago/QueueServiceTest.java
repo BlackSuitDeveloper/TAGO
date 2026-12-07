@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -80,6 +81,7 @@ public class QueueServiceTest {
     private void cleanupKeys() {
         if (redisTemplate == null) return;
         redisTemplate.delete(QUEUE_KEY);
+        redisTemplate.delete(QueueKeys.sequence(TEST_SCHEDULE_SEQ));
         deleteKeys(QueueKeys.ACTIVE_PREFIX + TEST_SCHEDULE_SEQ + ":*");
         deleteKeys(QueueKeys.USER_PREFIX + TEST_SCHEDULE_SEQ + ":*");
         redisTemplate.opsForSet().remove(QueueKeys.SCHEDULES, SCHEDULE);
@@ -178,6 +180,55 @@ public class QueueServiceTest {
         QueueResponseDTO stillWaiting = queueService.checkQueueRank(nextWaiting);
         assertFalse(stillWaiting.getIsAvailable());
         assertEquals(1L, stillWaiting.getQueueRank(), "남은 첫 대기자는 1번");
+    }
+
+    @Test
+    @DisplayName("R001: 500명이 같은 순간 진입해도 score 동점 0건, 대기 순번 = INCR 발급 순서")
+    void concurrentEnterHasNoScoreTies() throws InterruptedException {
+        int totalUsers = 500;
+        ExecutorService executor = Executors.newFixedThreadPool(100);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch doneLatch = new CountDownLatch(totalUsers);
+
+        try {
+            for (int i = 1; i <= totalUsers; i++) {
+                final String memberId = "tieTester" + i;
+                executor.submit(() -> {
+                    try {
+                        startLatch.await();
+                        createdTokens.add(queueService.enterQueue(TEST_SCHEDULE_SEQ, memberId).getQueueToken());
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    } finally {
+                        doneLatch.countDown();
+                    }
+                });
+            }
+            startLatch.countDown();
+            assertTrue(doneLatch.await(30, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdown();
+        }
+
+        Set<ZSetOperations.TypedTuple<String>> entries =
+                redisTemplate.opsForZSet().rangeWithScores(QUEUE_KEY, 0, -1); // score 오름차순 = 대기 순서
+        assertNotNull(entries);
+        assertEquals(totalUsers, entries.size());
+
+        // 1. 동점 0건: score 가 모두 다르고, 빈틈없이 1 ~ 500
+        Set<Double> scores = new HashSet<>();
+        entries.forEach(e -> scores.add(e.getScore()));
+        assertEquals(totalUsers, scores.size(), "score 동점 없음");
+        assertEquals(1.0, Collections.min(scores));
+        assertEquals((double) totalUsers, Collections.max(scores));
+
+        // 2. 대기 순번(rank)이 INCR 발급 순서와 정확히 일치 (member 사전순 같은 다른 기준이 끼어들지 않음)
+        long expectedRank = 0;
+        for (ZSetOperations.TypedTuple<String> e : entries) {
+            assertEquals(expectedRank, e.getScore().longValue() - 1);
+            assertEquals(expectedRank, redisTemplate.opsForZSet().rank(QUEUE_KEY, e.getValue()));
+            expectedRank++;
+        }
     }
 
     @Test

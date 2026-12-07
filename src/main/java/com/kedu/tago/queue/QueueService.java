@@ -70,7 +70,14 @@ public class QueueService {
             }
 
             // 4. 줄 서기 + 스케줄러가 볼 운행 목록에 등록
-            redis.opsForZSet().addIfAbsent(QueueKeys.waiting(schedule), token, now);
+            //    score 는 진입 시각(ms)이 아니라 Redis INCR 순번을 쓴다.
+            //    - 같은 1ms 에 여러 명이 들어오면 시각 score 가 동점이 되고, ZSet 은 동점을 member(UUID) 사전순으로 정렬해 순번이 뒤바뀐다.
+            //    - INCR 은 Redis 단일 스레드에서 원자적으로 1, 2, 3... 을 발급하므로 동점이 없고, 서버 여러 대의 시계 오차에도 영향받지 않는다.
+            Long order = redis.opsForValue().increment(QueueKeys.sequence(schedule));
+            if (order == null) {
+                throw new ApiException(ErrorCode.QUEUE_SERVICE_UNAVAILABLE);
+            }
+            redis.opsForZSet().addIfAbsent(QueueKeys.waiting(schedule), token, order.doubleValue());
             redis.opsForSet().add(QueueKeys.SCHEDULES, schedule);
 
             return waiting(token, redis.opsForZSet().rank(QueueKeys.waiting(schedule), token));

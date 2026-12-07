@@ -6,6 +6,7 @@ import com.kedu.tago.queue.dto.QueueResponseDTO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ZSetOperations;
@@ -60,6 +61,34 @@ class QueueServiceUnitTest {
         assertTrue(resp.getIsAvailable());
         assertEquals(0L, resp.getQueueRank());
         verify(zSetOps, never()).addIfAbsent(anyString(), anyString(), anyDouble()); // 새로 줄 서지 않음
+    }
+
+    @Test
+    @DisplayName("R001: 대기열 score 는 진입 시각이 아니라 Redis INCR 순번이다 (같은 1ms 동시 진입 시 순번 역전 방지)")
+    @SuppressWarnings("unchecked")
+    void enterQueueUsesIncrSequenceAsScore() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        ZSetOperations<String, String> zSetOps = mock(ZSetOperations.class);
+        HashOperations<String, Object, Object> hashOps = mock(HashOperations.class);
+        SetOperations<String, String> setOps = mock(SetOperations.class);
+
+        when(redis.opsForValue()).thenReturn(valueOps);
+        when(redis.opsForZSet()).thenReturn(zSetOps);
+        when(redis.opsForHash()).thenReturn(hashOps);
+        when(redis.opsForSet()).thenReturn(setOps);
+
+        when(valueOps.get("tago:queue:user:10:userA")).thenReturn(null); // 신규 진입
+        when(valueOps.setIfAbsent(eq("tago:queue:user:10:userA"), anyString(), any(Duration.class))).thenReturn(true);
+        when(valueOps.increment("tago:queue:seq:10")).thenReturn(7L); // 이 운행의 7번째 진입자
+        when(zSetOps.rank(eq("tago:queue:wait:10"), anyString())).thenReturn(6L);
+
+        QueueService service = new QueueService(redis);
+        QueueResponseDTO resp = service.enterQueue(10L, "userA");
+
+        assertFalse(resp.getIsAvailable(), "진입만으로는 입장하지 않는다");
+        verify(valueOps).increment("tago:queue:seq:10");
+        verify(zSetOps).addIfAbsent("tago:queue:wait:10", resp.getQueueToken(), 7.0); // score = INCR 순번
     }
 
     @Test
